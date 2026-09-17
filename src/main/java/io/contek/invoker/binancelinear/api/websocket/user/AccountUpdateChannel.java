@@ -40,6 +40,7 @@ public final class AccountUpdateChannel extends UserWebSocketChannel<AccountUpda
     public static final class UpdateData {
 
       public String m; // event reason type
+      public String S; // symbol associated with the event, only present when m == FUNDING_FEE
       public List<BalanceUpdate> B; // balance updates
       public List<PositionUpdate> P; // position updates
     }
