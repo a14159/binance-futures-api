@@ -17,5 +17,7 @@ public final class OrderExecutionTypeKeys {
 
   public static final String _EXPIRED = "EXPIRED";
 
+  public static final String _AMENDMENT = "AMENDMENT";
+
   private OrderExecutionTypeKeys() {}
 }

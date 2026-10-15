@@ -84,6 +84,10 @@ public final class UserRestApi {
     return new PostOrder(actor, context);
   }
 
+  public PutOrder putOrder() {
+    return new PutOrder(actor, context);
+  }
+
   public PostPositionSideDual postPositionSideDual() {
     return new PostPositionSideDual(actor, context);
   }
