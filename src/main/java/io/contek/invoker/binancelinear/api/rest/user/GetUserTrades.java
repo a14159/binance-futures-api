@@ -21,6 +21,7 @@ public final class GetUserTrades extends UserRestRequest<Response> {
   public static final int MAX_LIMIT = 1000;
 
   private String symbol;
+  private Long orderId;
   private Long startTime;
   private Long endTime;
   private Long fromId;
@@ -32,6 +33,11 @@ public final class GetUserTrades extends UserRestRequest<Response> {
 
   public GetUserTrades setSymbol(String symbol) {
     this.symbol = symbol;
+    return this;
+  }
+
+  public GetUserTrades setOrderId(@Nullable Long orderId) {
+    this.orderId = orderId;
     return this;
   }
 
@@ -77,6 +83,9 @@ public final class GetUserTrades extends UserRestRequest<Response> {
     Objects.requireNonNull(symbol);
     builder.add("symbol", symbol);
 
+    if (orderId != null) {
+      builder.add("orderId", orderId);
+    }
     if (startTime != null) {
       builder.add("startTime", startTime);
     }
