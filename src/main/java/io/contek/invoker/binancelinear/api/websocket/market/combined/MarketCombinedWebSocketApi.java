@@ -129,6 +129,12 @@ public final class MarketCombinedWebSocketApi extends BaseWebSocketApi
     checkError(message);
   }
 
+  /** Book ticker and depth channels connect through {@link #publicEndpoint}, which closes with this API. */
+  @Override
+  protected void afterClose() {
+    publicEndpoint.close();
+  }
+
   static void checkError(AnyWebSocketMessage message) throws WebSocketRuntimeException {
     if (message instanceof WebSocketCommandConfirmation response && response.code != null) {
       throw new WebSocketIllegalMessageException(
