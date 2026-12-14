@@ -14,6 +14,8 @@ import static io.contek.invoker.binancelinear.api.websocket.common.constants.Web
 @Immutable
 final class MarketCombinedMessageParser extends WebSocketTextMessageParser {
 
+  private static final String STREAM_PREFIX = "{\"stream\":\"";
+
   static MarketCombinedMessageParser getInstance() {
     return MarketCombinedMessageParser.InstanceHolder.INSTANCE;
   }
@@ -23,6 +25,10 @@ final class MarketCombinedMessageParser extends WebSocketTextMessageParser {
 
   @Override
   protected AnyWebSocketMessage fromText(String text) {
+    Class<? extends AnyWebSocketMessage> type = findMessageType(text);
+    if (type != null) {
+      return JSON.parseObject(text, type);
+    }
     JSONObject json = JSON.parseObject(text);
     if (json.containsKey("id") || json.containsKey("code")) {
       return toRequestConfirmation(json);
@@ -39,38 +45,61 @@ final class MarketCombinedMessageParser extends WebSocketTextMessageParser {
 
   private AnyWebSocketMessage toStreamData(JSONObject obj) {
     String stream = obj.getString("stream");
-    int typeOffset = stream.indexOf('@') + 1;
-    if (typeOffset == 0 || typeOffset == stream.length()) {
-      throw new IllegalArgumentException(stream);
+    Class<? extends AnyWebSocketMessage> type = findMessageType(stream, 0, stream.length());
+    if (type == null) {
+      throw new IllegalStateException(stream);
     }
-    if (hasType(stream, typeOffset, _bookTicker)) {
-      return obj.toJavaObject(BookTickerChannel.Message.class);
-    }
-    if (hasType(stream, typeOffset, _trade)) {
-      return obj.toJavaObject(TradeChannel.Message.class);
-    }
-    if (hasType(stream, typeOffset, _aggTrade)) {
-      return obj.toJavaObject(AggTradeChannel.Message.class);
-    }
-    if (hasType(stream, typeOffset, _depth)) {
-      return obj.toJavaObject(DepthDiffChannel.Message.class);
-    }
-    if (hasType(stream, typeOffset, _depth5)
-        || hasType(stream, typeOffset, _depth10)
-        || hasType(stream, typeOffset, _depth20)) {
-      return obj.toJavaObject(DepthPartialChannel.Message.class);
-    }
-    if (hasType(stream, typeOffset, _forceOrder)) {
-      return obj.toJavaObject(ForceOrderChannel.Message.class);
-    }
-    throw new IllegalStateException(stream);
+    return obj.toJavaObject(type);
   }
 
-  private static boolean hasType(String stream, int typeOffset, String type) {
+  /**
+   * Returns the message class of a stream message that starts the way Binance writes them, as {@code {"stream":"} and
+   * the stream name, so it is parsed once straight into that class. Returns null for any other text, as for command
+   * confirmations and errors, which takes the JSON tree path.
+   */
+  private static Class<? extends AnyWebSocketMessage> findMessageType(String text) {
+    if (!text.startsWith(STREAM_PREFIX)) {
+      return null;
+    }
+    int from = STREAM_PREFIX.length();
+    int end = text.indexOf('"', from);
+    return end < 0 ? null : findMessageType(text, from, end);
+  }
+
+  /** Returns the message class for the stream name between from and end, or null if it has no known type. */
+  private static Class<? extends AnyWebSocketMessage> findMessageType(String text, int from, int end) {
+    int typeOffset = text.indexOf('@', from, end) + 1;
+    if (typeOffset == 0) {
+      return null;
+    }
+    if (hasType(text, typeOffset, end, _bookTicker)) {
+      return BookTickerChannel.Message.class;
+    }
+    if (hasType(text, typeOffset, end, _trade)) {
+      return TradeChannel.Message.class;
+    }
+    if (hasType(text, typeOffset, end, _aggTrade)) {
+      return AggTradeChannel.Message.class;
+    }
+    if (hasType(text, typeOffset, end, _depth)) {
+      return DepthDiffChannel.Message.class;
+    }
+    if (hasType(text, typeOffset, end, _depth5)
+        || hasType(text, typeOffset, end, _depth10)
+        || hasType(text, typeOffset, end, _depth20)) {
+      return DepthPartialChannel.Message.class;
+    }
+    if (hasType(text, typeOffset, end, _forceOrder)) {
+      return ForceOrderChannel.Message.class;
+    }
+    return null;
+  }
+
+  private static boolean hasType(String text, int typeOffset, int end, String type) {
     int typeEnd = typeOffset + type.length();
-    return typeEnd <= stream.length()
-        && stream.regionMatches(typeOffset, type, 0, type.length())
-        && (typeEnd == stream.length() || stream.charAt(typeEnd) == '@');
+    return typeEnd <= end
+        && text.startsWith(type, typeOffset)
+        && (typeEnd == end || text.charAt(typeEnd) == '@');
   }
 
   private AnyWebSocketMessage toBookTicker(JSONObject obj) {

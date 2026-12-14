@@ -13,6 +13,8 @@ import javax.annotation.concurrent.ThreadSafe;
 @ThreadSafe
 public final class UserWebSocketParser extends WebSocketTextMessageParser {
 
+  private static final String EVENT_PREFIX = "{\"e\":\"";
+
   static UserWebSocketParser getInstance() {
     return UserWebSocketParser.InstanceHolder.INSTANCE;
   }
@@ -22,6 +24,17 @@ public final class UserWebSocketParser extends WebSocketTextMessageParser {
 
   @Override
   public WebSocketEventData fromText(String text) {
+    // An event that starts the way Binance writes them is parsed once, straight into its class, or not at all if no
+    // channel takes its type. Any other text takes the JSON tree path.
+    if (text.startsWith(EVENT_PREFIX)) {
+      int from = EVENT_PREFIX.length();
+      int end = text.indexOf('"', from);
+      if (end >= 0) {
+        Class<? extends WebSocketEventData> type = findEventType(text, from, end);
+        return type == null ? IgnoredEvent.INSTANCE : JSON.parseObject(text, type);
+      }
+    }
+
     JSONObject json = JSON.parseObject(text);
     if (json.containsKey("e")) {
       return toUserData(json);
@@ -32,14 +45,32 @@ public final class UserWebSocketParser extends WebSocketTextMessageParser {
 
   private WebSocketEventData toUserData(JSONObject obj) {
     String eventType = obj.getString("e");
-    return switch (eventType) {
-      case UserEventTypeKeys._ACCOUNT_UPDATE -> obj.toJavaObject(AccountUpdateChannel.Data.class);
-      case UserEventTypeKeys._ORDER_TRADE_UPDATE -> obj.toJavaObject(OrderUpdateChannel.Data.class);
-      case UserEventTypeKeys._ACCOUNT_CONFIG_UPDATE -> obj.toJavaObject(AccountConfigUpdateChannel.Data.class);
-      case UserEventTypeKeys._MARGIN_CALL -> obj.toJavaObject(MarginCallChannel.Data.class);
-      case UserEventTypeKeys._listenKeyExpired -> obj.toJavaObject(UserDataStreamExpiredEvent.class);
-      default -> IgnoredEvent.INSTANCE;
-    };
+    Class<? extends WebSocketEventData> type = findEventType(eventType, 0, eventType.length());
+    return type == null ? IgnoredEvent.INSTANCE : obj.toJavaObject(type);
+  }
+
+  /** Returns the class for the event type between from and end, or null if no channel takes it. */
+  private static Class<? extends WebSocketEventData> findEventType(String text, int from, int end) {
+    if (isType(text, from, end, UserEventTypeKeys._ORDER_TRADE_UPDATE)) {
+      return OrderUpdateChannel.Data.class;
+    }
+    if (isType(text, from, end, UserEventTypeKeys._ACCOUNT_UPDATE)) {
+      return AccountUpdateChannel.Data.class;
+    }
+    if (isType(text, from, end, UserEventTypeKeys._ACCOUNT_CONFIG_UPDATE)) {
+      return AccountConfigUpdateChannel.Data.class;
+    }
+    if (isType(text, from, end, UserEventTypeKeys._MARGIN_CALL)) {
+      return MarginCallChannel.Data.class;
+    }
+    if (isType(text, from, end, UserEventTypeKeys._listenKeyExpired)) {
+      return UserDataStreamExpiredEvent.class;
+    }
+    return null;
+  }
+
+  private static boolean isType(String text, int from, int end, String type) {
+    return end - from == type.length() && text.startsWith(type, from);
   }
 
   private UserWebSocketParser() {}
